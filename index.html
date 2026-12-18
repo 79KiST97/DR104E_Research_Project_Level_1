@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>From Judea to the Rhineland</title>
+
+  <!-- Leaflet CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  />
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background-color: #000000;
+      overflow: hidden;
+    }
+
+    /* =========================================================================
+       INTRO SPLASH SCREEN (Black background, Cream text, slower fade-in)
+       ========================================================================= */
+    #intro-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 3000;
+      background-color: #000000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      animation: holdBlackOverlay 6s linear forwards;
+    }
+
+    #intro-content {
+      opacity: 0;
+      animation: fadeInOutTitle 6s ease-in-out forwards;
+    }
+
+    #intro-content h1 {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(2rem, 5vw, 3.8rem);
+      font-weight: 400;
+      letter-spacing: 0.06em;
+      color: #f5eedc;
+      margin: 0;
+    }
+
+    .intro-divider {
+      width: 90px;
+      height: 1px;
+      background-color: #f5eedc;
+      margin: 20px auto 0;
+      opacity: 0.55;
+    }
+
+    #skip-intro {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: transparent;
+      color: rgba(245, 238, 220, 0.5);
+      border: 1px solid rgba(245, 238, 220, 0.25);
+      padding: 6px 14px;
+      border-radius: 4px;
+      font-size: 12px;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      transition: color 0.2s, border-color 0.2s;
+    }
+
+    #skip-intro:hover {
+      color: #f5eedc;
+      border-color: rgba(245, 238, 220, 0.65);
+    }
+
+    @keyframes fadeInOutTitle {
+      0% { opacity: 0; transform: translateY(10px); }
+      35% { opacity: 1; transform: translateY(0); }
+      75% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(-6px); }
+    }
+
+    @keyframes holdBlackOverlay {
+      0%, 99% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    /* =========================================================================
+       MAP PAGE (Black background, Old Parchment landmasses, Smooth Fade-In)
+       ========================================================================= */
+    #map {
+      height: 100vh;
+      width: 100vw;
+      background-color: #000000 !important;
+      opacity: 0;
+      transition: opacity 1.5s ease-in-out;
+    }
+
+    #map.visible {
+      opacity: 1;
+    }
+
+    /* Turns the white landmasses into a rich old parchment tone (#c4a672) */
+    .leaflet-image-overlay {
+      filter: brightness(0.55) sepia(1) saturate(1.35) contrast(1.08) !important;
+    }
+
+    .leaflet-bar a {
+      background-color: #141414;
+      color: #f5eedc;
+      border-bottom-color: rgba(245, 238, 220, 0.2);
+    }
+
+    .leaflet-bar a:hover {
+      background-color: #262626;
+      color: #ffffff;
+    }
+
+    /* Custom Pin & Star Styling */
+    .custom-pin {
+      background: transparent;
+      border: none;
+    }
+
+    .pin-wrapper {
+      width: 30px;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.18s ease;
+      cursor: pointer;
+      filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.35));
+    }
+
+    .pin-wrapper:hover {
+      transform: scale(1.22) translateY(-2px);
+    }
+
+    .star-wrapper {
+      width: 34px;
+      height: 34px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.18s ease;
+      cursor: pointer;
+      filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.45));
+    }
+
+    .star-wrapper:hover {
+      transform: scale(1.25);
+    }
+
+    /* Animated Overland Footsteps & Maritime Sea Dashes */
+    .route-step-icon {
+      background: transparent;
+      border: none;
+      pointer-events: none;
+    }
+
+    .route-step-svg {
+      opacity: 0;
+      transform-origin: center center;
+      transition: opacity 0.6s ease-out;
+    }
+
+    .route-step-svg.stepped {
+      opacity: 0.9;
+    }
+
+    /* Hover Tooltip Styling */
+    .custom-tooltip {
+      background-color: #141414;
+      color: #f5eedc;
+      border: 1px solid rgba(245, 238, 220, 0.25);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 13.5px;
+      line-height: 1.45;
+      max-width: 260px;
+      white-space: normal;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    }
+
+    .custom-tooltip strong {
+      display: block;
+      font-size: 15px;
+      margin-bottom: 3px;
+      color: #f5eedc;
+    }
+
+    .leaflet-tooltip-top.custom-tooltip::before {
+      border-top-color: #141414;
+    }
+
+    .leaflet-tooltip-left.custom-tooltip::before {
+      border-left-color: #141414;
+    }
+
+    /* Slide-out Info Panel */
+    #info-panel {
+      position: fixed;
+      top: 0;
+      right: -440px;
+      width: 420px;
+      max-width: 92vw;
+      height: 100vh;
+      background: #e8dcc2;
+      box-shadow: -4px 0 24px rgba(0, 0, 0, 0.45);
+      z-index: 1000;
+      transition: right 0.3s ease;
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+
+    #info-panel.open {
+      right: 0;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 18px 22px;
+      background-color: #141414;
+      color: #f5eedc;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .panel-header h2 {
+      margin: 0;
+      font-size: 20px;
+      font-family: Georgia, "Times New Roman", serif;
+      font-weight: 400;
+    }
+
+    #close-panel {
+      background: none;
+      border: none;
+      color: rgba(245, 238, 220, 0.7);
+      font-size: 26px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    #close-panel:hover {
+      color: #f5eedc;
+    }
+
+    .panel-body {
+      padding: 20px 22px 28px;
+      color: #292524;
+      line-height: 1.65;
+      font-size: 15px;
+    }
+
+    .panel-body p {
+      margin-top: 0;
+      margin-bottom: 14px;
+    }
+
+    .panel-body img {
+      width: 100%;
+      border-radius: 8px;
+      margin-top: 16px;
+      display: none;
+      object-fit: contain;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+    }
+
+    .panel-body img.visible {
+      display: block;
+    }
+
+    /* Bottom-Left Controls */
+    #helper-controls {
+      position: fixed;
+      bottom: 18px;
+      left: 18px;
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      opacity: 0;
+      transition: opacity 1.5s ease-in-out;
+    }
+
+    #helper-controls.visible {
+      opacity: 1;
+    }
+
+    .map-ctrl-btn {
+      background: #141414;
+      color: #f5eedc;
+      border: 1px solid rgba(245, 238, 220, 0.25);
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      transition: background-color 0.2s;
+    }
+
+    .map-ctrl-btn:hover {
+      background: #262626;
+    }
+
+    #toggle-helper.active {
+      background: #991b1b;
+      border-color: #991b1b;
+    }
+
+    #coord-readout {
+      background: rgba(232, 220, 194, 0.95);
+      color: #141414;
+      padding: 7px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-family: monospace;
+      display: none;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    }
+
+    /* Map Legend (Bottom-Right) */
+    #map-legend {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      z-index: 1000;
+      background: rgba(20, 20, 20, 0.9);
+      color: #f5eedc;
+      border: 1px solid rgba(245, 238, 220, 0.25);
+      border-radius: 6px;
+      padding: 10px 14px;
+      font-size: 12.5px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      opacity: 0;
+      transition: opacity 1.5s ease-in-out;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    }
+
+    #map-legend.visible {
+      opacity: 1;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .legend-sea-line {
+      width: 22px;
+      height: 0;
+      border-top: 2px dashed #b91c1c;
+    }
+
+    #error-banner {
+      display: none;
+      position: fixed;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #991b1b;
+      color: #ffffff;
+      padding: 14px 20px;
+      border-radius: 8px;
+      z-index: 4000;
+      font-size: 14px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Intro Splash Screen -->
+  <div id="intro-screen">
+    <div id="intro-content">
+      <h1>From Judea to the Rhineland</h1>
+      <div class="intro-divider"></div>
+    </div>
+    <button id="skip-intro">Skip</button>
+  </div>
+
+  <div id="error-banner">
+    Could not load <strong>Map of Eruope and Israel.jpg</strong>. Make sure the image is saved in the exact same folder as this HTML file.
+  </div>
+
+  <div id="map"></div>
+
+  <!-- Slide-out Side Panel -->
+  <aside id="info-panel" aria-hidden="true">
+    <div class="panel-header">
+      <h2 id="panel-title">Location</h2>
+      <button id="close-panel" title="Close">&times;</button>
+    </div>
+    <div class="panel-body">
+      <div id="panel-details"></div>
+      <img id="panel-image" src="" alt="" />
+    </div>
+  </aside>
+
+  <!-- Bottom-Left Controls -->
+  <div id="helper-controls">
+    <button id="replay-steps" class="map-ctrl-btn">Replay Journey</button>
+    <button id="toggle-helper" class="map-ctrl-btn">Pin Helper: OFF</button>
+    <span id="coord-readout">Click anywhere on the map...</span>
+  </div>
+
+  <!-- Bottom-Right Legend -->
+  <div id="map-legend">
+    <div class="legend-item">
+      <span class="legend-sea-line"></span>
+      <span>Sea Route</span>
+    </div>
+    <div class="legend-item">
+      <svg viewBox="0 0 16 26" width="10" height="15">
+        <path d="M8 1.5 C5 1.5 3.2 4.5 3.5 8.5 C3.8 11.8 5.2 14.2 8 14.2 C10.8 14.2 12.2 11.5 12 8 C11.8 4.2 10.6 1.5 8 1.5 Z" fill="#b91c1c"/>
+        <ellipse cx="8" cy="20.2" rx="3.4" ry="4.2" fill="#b91c1c"/>
+      </svg>
+      <span>Overland Route</span>
+    </div>
+  </div>
+
+  <!-- Leaflet JavaScript -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script>
+    const introScreen = document.getElementById("intro-screen");
+    const skipBtn = document.getElementById("skip-intro");
+    const mapEl = document.getElementById("map");
+    const helperControls = document.getElementById("helper-controls");
+    const mapLegend = document.getElementById("map-legend");
+
+    let mapRevealed = false;
+    let startJourneyAnimation = null;
+
+    function revealMap() {
+      if (mapRevealed) return;
+      mapRevealed = true;
+      if (introScreen && introScreen.parentNode) introScreen.remove();
+      mapEl.classList.add("visible");
+      helperControls.classList.add("visible");
+      mapLegend.classList.add("visible");
+      if (typeof startJourneyAnimation === "function") {
+        setTimeout(startJourneyAnimation, 700);
+      }
+    }
+
+    introScreen.addEventListener("animationend", (e) => {
+      if (e.animationName === "holdBlackOverlay") revealMap();
+    });
+    skipBtn.addEventListener("click", revealMap);
+
+    const MAP_IMAGE_FILE = "Map of Eruope and Israel.jpg";
+
+    // =========================================================================
+    // MARKERS & TEXT
+    // =========================================================================
+    const locations = [
+      {
+        name: "Judea (c. 70 CE)",
+        type: "star",
+        xPct: 95.2,
+        yPct: 98.5,
+        hoverText: "The Roman destruction of the Second Temple in 70 CE and the westward expansion. Click to read more.",
+        details: `
+          <p>With the Roman destruction of the Second Temple in 70 CE, there was a years-long westward expansion of the Jewish people. There are many areas where they relocated; however, this project focuses on the European expansion, beginning with Morocco.</p>
+        `,
+        image: ""
+      },
+      {
+        name: "Morocco",
+        type: "pin",
+        xPct: 14.0,
+        yPct: 97.2,
+        hoverText: "Mauretania Tingitana, Amazigh traditions, Hillulah pilgrimages, Mimouna, and the khamsa. Click to read more.",
+        details: `
+          <p>North Africa served as a crucial staging ground for westward movement. Although Jewish settlement in Carthage and Cyrenaica predated 70 CE, the Judean wars and the Kitos War pushed refugees into Mauretania Tingitana, covering northern Morocco.</p>
+          <p>Living alongside the Berbers, Moroccan Jews enjoyed communal autonomy and religious freedom, allowing for the blending of their local stories and traditions. Jewish communities adapted Amazigh traditions of venerating holy figures at tombs, caves and natural springs. Integrating the marabout tradition into Jewish practice gave rise to the <em>Hillulah</em>, annual pilgrimages to the graves of local <em>tzadikim</em>, or righteous sages, featuring communal feasting, music and candle lighting. Households also adopted regional defences against the evil eye, the <em>ayin hara</em>, incorporating the five-fingered <em>khamsa</em>, rooted in Punic Tanit iconography and Amazigh jewellery, alongside henna, fish motifs, and coloured threads on cradles.</p>
+          <p>Local spring hospitality similarly shaped <em>Mimouna</em>, a post-Passover celebration where Muslim neighbours brought leavened flour, honey and milk into Jewish homes. However, because many North African folk rituals were first recorded in later medieval or early modern ethnographies, the precise chronology of their adoption and whether shared motifs like the Hamsa represent direct borrowing or a common Mediterranean substrate remain contested.</p>
+        `,
+        image: "Hamsa.jpg"
+      },
+      {
+        name: "Spain",
+        type: "pin",
+        xPct: 18.5,
+        yPct: 81.5,
+        hoverText: "Roman Baetica, Council of Elvira, Sepharad, Sephardic cuisine, and Al-Andalus. Click to read more.",
+        details: `
+          <p>Tingitana’s proximity to the Strait of Gibraltar provided a natural maritime bridge to Roman Baetica and Tarraconensis, modern Spain and Portugal. By the early fourth century, Iberian Jewish communities were large, prosperous, and deeply embedded in local society. The Canons of the Council of Elvira (c. 305–306 CE), held near Granada, forbade Christians from intermarrying with Jews, dining with them, or having Jews bless their agricultural fields; clerical prohibitions that inadvertently attest to close daily coexistence and shared agrarian folk ritual. Local farmers seemed to view Jewish blessings as potent safeguards for harvest fertility, weaving Jewish liturgical authority into Iberian rural life. In his <em>Commentary on Obadiah</em> (c. 396 CE), Jerome noted that Jewish scholars identified biblical Sepharad (Obadiah 1:20) with the empire’s western reaches, which tends to suggest that Sepharad was used as the Hebrew name for Spain.</p>
+          <p>Linguistically, Iberian Jews adapted Latin and emerging Ibero-Romance dialects for daily speech, preserving archaic Castilian vocabulary, proverbs, or <em>refranes</em>, and epic ballads, or <em>romanceros</em>. Simultaneously, traffic across the Strait introduced North African and Levantine culinary staples; olive oil over lard, aubergine, saffron, chickpeas and slow-cooked Sabbath stews, <em>adafina</em> or <em>hamin</em>, that directly influenced Spanish dishes like <em>cocido</em> and <em>olla podrida</em>, alongside Greco-Arabic and Near Eastern herbalism, dream interpretation, and astrological remedies integrated into Iberian folk medicine, <em>curanderismo</em>.</p>
+          <p>Although seventh-century Visigothic monarchs enacted forced baptisms and economic restrictions that drove many Jews back to Morocco, the Umayyad conquest of 711 CE brought North Africa and Iberia together to form Al-Andalus. Still, historians caution against projecting a cohesive “Sephardic” identity backward into Late Antiquity, as distinct Iberian liturgical rites, or <em>nusach</em>, and legal traditions only became cohesive between the tenth and twelfth centuries.</p>
+        `,
+        image: "Sephardic_cooking.jpg"
+      },
+      {
+        name: "France",
+        type: "pin",
+        xPct: 32.5,
+        yPct: 65.5,
+        hoverText: "Gaul, Rhône trade routes, viticulture, Zarphatic (Judeo-French), and Rashi of Troyes. Click to read more.",
+        details: `
+          <p>Jewish migration moved north from the Mediterranean coast into Gaul, or modern France, and the Germanic frontier. Entering via Marseille and Narbonne, merchants navigated the Rhône and Saône rivers and Roman overland roads, establishing communities in Arles, Lyon, Clermont, Rouen and Paris.</p>
+          <p>In northern Gaul, communities sustained themselves through commerce, local administration and viticulture, adopting regional winemaking techniques to produce kosher wine, or <em>yayin kasher</em>, for ritual use and trade. French Jews adapted Old French Zarphatic, or Judeo-French; eleventh-century scholars like Rashi of Troyes embedded vernacular French glosses, <em>la’azim</em>, into biblical and Talmudic commentaries to explain everyday agricultural tools and household customs.</p>
+        `,
+        image: ""
+      },
+      {
+        name: "Germany",
+        type: "pin",
+        xPct: 46.5,
+        yPct: 56.5,
+        hoverText: "Cologne (321 CE), ShUm communities, Sefer Hasidim, Hollekreisch, and Ashkenazi cuisine. Click to read more.",
+        details: `
+          <p>From eastern Gaul, Roman roads led directly into the Rhineland. The earliest evidence of Jewish settlement in Germany appears in the Theodosian Code (<em>Codex Theodosianus</em> 16.8.3), preserving Emperor Constantine’s 321 CE rescript to Cologne’s municipal council, decurions, permitting the appointment of Jews. While this confirms a wealthy, legally recognised fourth-century community, the decree reveals nothing of the scale of Jewish presence in the area, nor how much economic sway they held. Historians remain divided over whether Rhenish Jewish life survived continuously in undocumented pockets across this three-century gap or whether the tenth- and eleventh-century ShUm communities, Speyer, Worms and Mainz, represented entirely new foundations.</p>
+          <p>Ashkenazi Jews absorbed Germanic beliefs regarding household demons, inspiring protective birth customs documented in twelfth- and thirteenth-century texts like <em>Sefer Hasidim</em>, including <em>Washnacht</em>, a pre-circumcision vigil, placing iron knives near mothers and newborns, hanging protective amulets, <em>Shir HaMa’alot</em>, and <em>Hollekreisch</em>, a secular naming ritual where children lifted a baby’s cradle three times whilst chanting “Holle, Holle!” in adaptation of the Rhenish household spirit Frau Holle.</p>
+          <p>Culinarily, Rhenish Jews adapted local cabbage, root vegetables, freshwater carp, apples, and poultry fat, <em>schmaltz</em>, transforming Sephardic-French Sabbath stew, <em>hamin</em> or <em>chaud-lent</em>, into <em>cholent</em> and local braided loaves, <em>Berches</em>, into <em>challah</em> (Marks, 1996), while contributing specialised literacy, Mediterranean storytelling motifs, and international credit networks to Rhenish commercial towns. Like the previously mentioned Sephardim, however, an integrated Ashkenazi identity emerged gradually as rabbinic academies standardised regional custom across northern Europe.</p>
+        `,
+        image: ""
+      },
+      {
+        name: "Where Next?",
+        type: "question",
+        xPct: 51.6,
+        yPct: 58.0,
+        hoverText: "The Jews continued their expansion in all directions—where did they go next? Click to read more.",
+        details: `
+          <p>The westward expansion of the Jewish diaspora after 70 CE demonstrates both historical resilience and methodological complexity. Utilising Roman maritime and terrestrial networks, displaced Judean populations rebuilt vibrant communities across modern-day Morocco, Spain, France and the German Rhineland.</p>
+          <p>By absorbing regional languages, agrarian rituals and protective folk customs, from the Amazigh <em>Hillula</em> and Iberian harvest blessings to the Rhenish <em>Hollekreisch</em>, while enriching host societies with Levantine agriculture, Mediterranean cuisine, scribal lore, and mercantile networks, these communities forged the foundations of Moroccan, Sephardic, French and Ashkenazi Jewry, even as archival silences, elite textual filters, and retrospective labels remind historians how much of their daily lived experience remains contested.</p>
+          <p>The Jews continued their expansion in all directions, but where did they go next? That can be expected in further updates to our tale of the Jewish Diaspora, after the destruction of the Second Temple in 70 CE.</p>
+        `,
+        image: ""
+      }
+    ];
+
+    const journeySegments = [
+      {
+        mode: "sea",
+        label: "Mediterranean Sea Route",
+        tooltip: "Maritime trade and migration route westward from Judea across the Mediterranean toward Carthage and North Africa.",
+        points: [[95.2, 98.5], [85.0, 97.8], [71.0, 97.4], [57.0, 96.4], [43.5, 97.2]]
+      },
+      {
+        mode: "land",
+        points: [[43.0, 97.3], [35.5, 96.6], [28.0, 96.8], [21.0, 97.5], [14.0, 97.2]]
+      },
+      {
+        mode: "sea",
+        label: "Strait of Gibraltar Crossing",
+        tooltip: "Short maritime crossing from North Africa (Mauretania Tingitana) into southern Hispania.",
+        points: [[14.0, 96.0], [14.4, 92.4]]
+      },
+      {
+        mode: "land",
+        points: [[14.6, 91.6], [16.5, 86.5], [18.5, 81.5], [24.5, 76.0], [28.0, 71.5], [32.5, 65.5], [39.0, 61.0], [46.5, 56.5]]
+      }
+    ];
+
+    // 5 footsteps leading directly north-east from the German pin (46.5, 56.5) in a question mark (?)
+    const questionMarkSteps = [
+      { xPct: 48.0, yPct: 54.0, angle: 35,  isLeft: true  }, // Stepping NE from Germany
+      { xPct: 49.8, yPct: 51.8, angle: 65,  isLeft: false }, // Top-left of "?" arch
+      { xPct: 52.2, yPct: 51.6, angle: 120, isLeft: true  }, // Top-right curve
+      { xPct: 53.0, yPct: 53.8, angle: 195, isLeft: false }, // Curving inward
+      { xPct: 51.6, yPct: 55.6, angle: 180, isLeft: true  }  // Stem pointing to the "?" pin
+    ];
+
+    const img = new Image();
+
+    img.onload = function () {
+      const w = img.naturalWidth;
+      const h = img.naturalHeight;
+      const bounds = [[0, 0], [h, w]];
+      const toLatLng = ([xPct, yPct]) => [h * (1 - yPct / 100), w * (xPct / 100)];
+
+      const map = L.map("map", {
+        crs: L.CRS.Simple,
+        minZoom: -3,
+        maxZoom: 3,
+        zoomSnap: 0,
+        zoomDelta: 0.25,
+        wheelPxPerZoomLevel: 90,
+        maxBounds: [[-h * 0.15, -w * 0.15], [h * 1.15, w * 1.15]]
+      });
+
+      L.imageOverlay(MAP_IMAGE_FILE, bounds).addTo(map);
+
+      const EXTRA_ZOOM = 0.22;
+      function fitMapToScreen() {
+        map.invalidateSize();
+        const fitZoom = map.getBoundsZoom(bounds, false, L.point(0, 0));
+        const startZoom = fitZoom + EXTRA_ZOOM;
+        map.setMinZoom(fitZoom - 0.5);
+        const visibleHeight = window.innerHeight / Math.pow(2, startZoom);
+        const centerY = Math.min(h / 2, visibleHeight / 2);
+        map.setView([centerY, w / 2], startZoom, { animate: false });
+      }
+      fitMapToScreen();
+      window.addEventListener("resize", fitMapToScreen);
+
+      const stepElements = [];
+      let stepTimeouts = [];
+      const LAND_SPACING = w * 0.0165;
+      const SEA_SPACING = w * 0.018;
+      const GAIT_OFFSET = w * 0.0036;
+      const STEP_DELAY_MS = 220;
+      let footIndex = 0;
+
+      journeySegments.forEach((segment) => {
+        const latLngs = segment.points.map(toLatLng);
+        if (segment.mode === "sea" && segment.tooltip) {
+          L.polyline(latLngs, { color: "#7f1d1d", weight: 10, opacity: 0 })
+            .addTo(map)
+            .bindTooltip(`<strong>${segment.label}</strong>${segment.tooltip}`, {
+              sticky: true, direction: "top", className: "custom-tooltip", opacity: 1
+            });
+        }
+
+        for (let i = 0; i < latLngs.length - 1; i++) {
+          const [y1, x1] = latLngs[i];
+          const [y2, x2] = latLngs[i + 1];
+          const dx = x2 - x1;
+          const dy = y2 - y1;
+          const segDist = Math.hypot(dx, dy);
+          const spacing = segment.mode === "sea" ? SEA_SPACING : LAND_SPACING;
+          const stepsInSeg = Math.max(1, Math.floor(segDist / spacing));
+          const angleDeg = Math.atan2(-dy, dx) * (180 / Math.PI) + 90;
+          const perpX = -dy / segDist;
+          const perpY = dx / segDist;
+
+          for (let s = 0; s < stepsInSeg; s++) {
+            const t = (s + 0.5) / stepsInSeg;
+            let x = x1 + dx * t;
+            let y = y1 + dy * t;
+            let iconHtml = "";
+            let iconSize = [12, 18];
+
+            if (segment.mode === "sea") {
+              iconSize = [14, 14];
+              iconHtml = `<svg class="route-step-svg" viewBox="0 0 14 14" width="14" height="14" style="transform: rotate(${angleDeg.toFixed(1)}deg);"><line x1="7" y1="2" x2="7" y2="12" stroke="#7f1d1d" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+            } else {
+              const isLeft = footIndex % 2 === 0;
+              const side = isLeft ? 1 : -1;
+              x += perpX * GAIT_OFFSET * side;
+              y += perpY * GAIT_OFFSET * side;
+              iconSize = [11, 18];
+              iconHtml = `<svg class="route-step-svg" viewBox="0 0 16 26" width="11" height="18" style="transform: rotate(${angleDeg.toFixed(1)}deg) scaleX(${isLeft ? 1 : -1});"><path d="M8 1.5 C5 1.5 3.2 4.5 3.5 8.5 C3.8 11.8 5.2 14.2 8 14.2 C10.8 14.2 12.2 11.5 12 8 C11.8 4.2 10.6 1.5 8 1.5 Z" fill="#7f1d1d"/><ellipse cx="8" cy="20.2" rx="3.4" ry="4.2" fill="#7f1d1d"/></svg>`;
+              footIndex++;
+            }
+
+            const icon = L.divIcon({
+              className: "route-step-icon",
+              html: iconHtml,
+              iconSize: iconSize,
+              iconAnchor: [iconSize[0] / 2, iconSize[1] / 2]
+            });
+
+            const stepMarker = L.marker([y, x], { icon, interactive: false }).addTo(map);
+            const svgEl = stepMarker.getElement().querySelector(".route-step-svg");
+            if (svgEl) stepElements.push(svgEl);
+          }
+        }
+      });
+
+      // Add the 5 question-mark footsteps leading directly from the German pin
+      questionMarkSteps.forEach((step) => {
+        const [y, x] = toLatLng([step.xPct, step.yPct]);
+        const icon = L.divIcon({
+          className: "route-step-icon",
+          html: `<svg class="route-step-svg" viewBox="0 0 16 26" width="11" height="18" style="transform: rotate(${step.angle}deg) scaleX(${step.isLeft ? 1 : -1});"><path d="M8 1.5 C5 1.5 3.2 4.5 3.5 8.5 C3.8 11.8 5.2 14.2 8 14.2 C10.8 14.2 12.2 11.5 12 8 C11.8 4.2 10.6 1.5 8 1.5 Z" fill="#7f1d1d"/><ellipse cx="8" cy="20.2" rx="3.4" ry="4.2" fill="#7f1d1d"/></svg>`,
+          iconSize: [11, 18],
+          iconAnchor: [5.5, 9]
+        });
+
+        const stepMarker = L.marker([y, x], { icon, interactive: false }).addTo(map);
+        const svgEl = stepMarker.getElement().querySelector(".route-step-svg");
+        if (svgEl) stepElements.push(svgEl);
+      });
+
+      function playJourney() {
+        stepTimeouts.forEach(clearTimeout);
+        stepTimeouts = [];
+        stepElements.forEach((el) => el.classList.remove("stepped"));
+        stepElements.forEach((el, idx) => {
+          stepTimeouts.push(setTimeout(() => el.classList.add("stepped"), idx * STEP_DELAY_MS));
+        });
+      }
+
+      startJourneyAnimation = playJourney;
+      document.getElementById("replay-steps").addEventListener("click", playJourney);
+      if (mapRevealed) setTimeout(playJourney, 400);
+
+      const pinIcon = L.divIcon({
+        className: "custom-pin",
+        html: `<div class="pin-wrapper"><svg viewBox="0 0 24 24" width="28" height="28" fill="#991b1b" stroke="#f5eedc" stroke-width="1.5"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><circle cx="12" cy="9" r="2.6" fill="#f5eedc" stroke="none"/></svg></div>`,
+        iconSize: [30, 30], iconAnchor: [15, 28], tooltipAnchor: [0, -26]
+      });
+
+      const questionPinIcon = L.divIcon({
+        className: "custom-pin",
+        html: `<div class="pin-wrapper"><svg viewBox="0 0 24 24" width="28" height="28"><circle cx="12" cy="12" r="10" fill="#991b1b" stroke="#f5eedc" stroke-width="1.5"/><text x="12" y="16.5" text-anchor="middle" fill="#f5eedc" font-family="Georgia, serif" font-size="13" font-weight="bold">?</text></svg></div>`,
+        iconSize: [30, 30], iconAnchor: [15, 15], tooltipAnchor: [0, -16]
+      });
+
+      const starIcon = L.divIcon({
+        className: "custom-pin",
+        html: `<div class="star-wrapper"><svg viewBox="0 0 24 24" width="30" height="30" fill="#d4a017" stroke="#141414" stroke-width="1.4" stroke-linejoin="round"><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26" /></svg></div>`,
+        iconSize: [34, 34], iconAnchor: [17, 17], tooltipAnchor: [-16, 0]
+      });
+
+      const panel = document.getElementById("info-panel");
+      const panelTitle = document.getElementById("panel-title");
+      const panelDetails = document.getElementById("panel-details");
+      const panelImage = document.getElementById("panel-image");
+
+      function openPanel(loc) {
+        panelTitle.textContent = loc.name;
+        panelDetails.innerHTML = loc.details;
+        if (loc.image && loc.image.trim() !== "") {
+          panelImage.src = loc.image;
+          panelImage.alt = loc.name;
+          panelImage.classList.add("visible");
+        } else {
+          panelImage.src = "";
+          panelImage.classList.remove("visible");
+        }
+        panel.scrollTop = 0;
+        panel.classList.add("open");
+        panel.setAttribute("aria-hidden", "false");
+      }
+
+      document.getElementById("close-panel").addEventListener("click", () => {
+        panel.classList.remove("open");
+        panel.setAttribute("aria-hidden", "true");
+      });
+
+      locations.forEach((loc) => {
+        const [y, x] = toLatLng([loc.xPct, loc.yPct]);
+        let icon = pinIcon;
+        if (loc.type === "star") icon = starIcon;
+        if (loc.type === "question") icon = questionPinIcon;
+
+        const marker = L.marker([y, x], { icon, zIndexOffset: 500 }).addTo(map);
+        marker.bindTooltip(`<strong>${loc.name}</strong>${loc.hoverText}`, {
+          direction: loc.xPct > 85 ? "left" : "top",
+          className: "custom-tooltip",
+          opacity: 1
+        });
+        marker.on("click", () => openPanel(loc));
+      });
+
+      let helperActive = false;
+      const toggleBtn = document.getElementById("toggle-helper");
+      const readout = document.getElementById("coord-readout");
+      toggleBtn.addEventListener("click", () => {
+        helperActive = !helperActive;
+        toggleBtn.textContent = helperActive ? "Pin Helper: ON" : "Pin Helper: OFF";
+        toggleBtn.classList.toggle("active", helperActive);
+        readout.style.display = helperActive ? "inline-block" : "none";
+      });
+
+      map.on("click", (e) => {
+        if (!helperActive) return;
+        const xPct = ((e.latlng.lng / w) * 100).toFixed(1);
+        const yPct = ((1 - e.latlng.lat / h) * 100).toFixed(1);
+        readout.textContent = `xPct: ${xPct}, yPct: ${yPct}`;
+      });
+    };
+
+    img.onerror = function () {
+      document.getElementById("error-banner").style.display = "block";
+    };
+
+    img.src = MAP_IMAGE_FILE;
+  </script>
+
+</body>
+</html>
